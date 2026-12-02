@@ -270,7 +270,7 @@ async def test_015_architecture_regression_fixture() -> None:
     )
     rendered = context.render()
     assert rendered.strip()
-    assert "size L" not in rendered
+    assert "size L" in rendered
 
     support_chunks = [
         item
@@ -293,7 +293,11 @@ async def test_015_architecture_regression_fixture() -> None:
         if recall.memory_kind is MemoryKind.EPISODE
     }
     assert support_episode_keys
-    assert support_chunk.serialized_text == semantic_member.memory.statement
+    assert semantic_member.memory.statement in support_chunk.serialized_text
+    assert all(
+        recall.memory.statement in support_chunk.serialized_text
+        for recall in support_item.member_recalls
+    )
     assert any(
         identity.memory_kind is MemoryKind.EPISODE for identity in support_chunk.member_identities
     )

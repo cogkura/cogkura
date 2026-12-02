@@ -152,7 +152,7 @@ async def test_public_embedded_lifecycle_reopens_in_new_process(tmp_path: Path) 
             allow_authoritative_single_episode=True
         ),
         "semantic_correction_config": SemanticCorrectionConfig(enabled=True),
-        "working_memory_config": WorkingMemoryConfig(max_items=1),
+        "working_memory_config": WorkingMemoryConfig(max_items=1, enable_chunking=False),
     }
     fact = {
         "subject_entity_id": "project-a",

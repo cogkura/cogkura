@@ -177,7 +177,7 @@ def test_text_similarity_idf_prefers_distinctive_token() -> None:
     assert fact_score > clone_score
 
 
-def test_duplicate_collapse_keeps_one_paraphrase() -> None:
+def test_similar_episodes_remain_eligible_without_established_equivalence() -> None:
     activator = ACTRDeclarativeActivator()
     created = _T1
     clone_statement = "Project Atlas team reviewed customer support escalations."
@@ -216,7 +216,7 @@ def test_duplicate_collapse_keeps_one_paraphrase() -> None:
         for result in results
         if "team reviewed customer support" in result.memory.statement  # type: ignore[union-attr]
     )
-    assert clone_count <= 1
+    assert clone_count == 4
     assert any("FastAPI" in result.memory.statement for result in results)  # type: ignore[union-attr]
 
 

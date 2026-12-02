@@ -20,6 +20,8 @@ import time
 from datetime import timedelta
 from pathlib import Path
 
+from sqlite_retrieval_state import _logical_state
+
 try:
     import resource
 except ModuleNotFoundError:  # Windows has no resource module.
@@ -58,7 +60,7 @@ def _counts(conn: sqlite3.Connection) -> dict[str, int]:
     }
 
 
-async def measure(database: Path, samples: int) -> dict[str, object]:
+async def measure(database: Path, samples: int, *, verify_each: bool = False) -> dict[str, object]:
     if not database.is_file() or samples < 1:
         raise ValueError("A prebuilt database and at least one sample are required")
     with database.open("rb") as source:
@@ -95,11 +97,12 @@ async def measure(database: Path, samples: int) -> dict[str, object]:
         "retrieval_context": RetrievalContext(domain="deployment", activity="incident review"),
     }
     evidence: dict[str, object] = {}
-    async with await EmbeddedMemory.open(
+    owner = await EmbeddedMemory.open(
         database,
         activation_config=ActivationConfig(retrieval_threshold=-10),
         working_memory_config=WorkingMemoryConfig(candidate_pool_size=50),
-    ) as memory:
+    )
+    async with owner as memory:
         for name, text, valid_at, expected in (
             (
                 "incident",
@@ -137,21 +140,62 @@ async def measure(database: Path, samples: int) -> dict[str, object]:
         previous = await memory.select_working_memory(query, **kwargs)
         times = []
         reference = None
-        cpu_start = time.process_time()
-        for _ in range(samples):
-            start = time.perf_counter()
-            context = await memory.prepare_context(
-                query,
-                **kwargs,
-                previous=previous,
-                prompt_budget_tokens=2048,
+        reference_provenance = None
+        state_before = _logical_state(database) if verify_each else None
+        observer = sqlite3.connect(database) if verify_each else None
+        data_version = observer.execute("PRAGMA data_version").fetchone()[0] if observer else None
+        sample_cpu_seconds = 0.0
+        try:
+            for _ in range(samples):
+                start = time.perf_counter()
+                cpu_start = time.process_time()
+                context = await memory.prepare_context(
+                    query,
+                    **kwargs,
+                    previous=previous,
+                    prompt_budget_tokens=2048,
+                )
+                times.append(time.perf_counter() - start)
+                sample_cpu_seconds += time.process_time() - cpu_start
+                if verify_each:
+                    if any(
+                        result.memory.tenant_id != _TENANT
+                        or result.memory.subject_id != "project-000"
+                        for result in context.recall_results
+                    ):
+                        raise RuntimeError("A delivered record escaped the requested scope")
+                    provenance = await memory.resolve_provenance(context)
+                    if reference_provenance is None:
+                        reference_provenance = provenance
+                    elif provenance != reference_provenance:
+                        raise RuntimeError("Delivered provenance changed across samples")
+                if (
+                    observer
+                    and observer.execute("PRAGMA data_version").fetchone()[0] != data_version
+                ):
+                    raise RuntimeError("A database commit occurred during a timed preparation")
+                if reference is None:
+                    reference = context
+                elif context != reference:
+                    raise RuntimeError("Fixed-state prepared contexts changed across samples")
+        finally:
+            if observer is not None:
+                observer.close()
+        sql_statements: list[str] = []
+        if verify_each:
+            await owner._storage._run(
+                lambda: owner._storage._conn().set_trace_callback(sql_statements.append)
             )
-            times.append(time.perf_counter() - start)
-            if reference is None:
-                reference = context
-            elif context != reference:
-                raise RuntimeError("Fixed-state prepared contexts changed across samples")
-        sample_cpu_seconds = time.process_time() - cpu_start
+            try:
+                diagnostic_context = await memory.prepare_context(
+                    query, **kwargs, previous=previous, prompt_budget_tokens=2048
+                )
+            finally:
+                await owner._storage._run(lambda: owner._storage._conn().set_trace_callback(None))
+            if diagnostic_context != reference:
+                raise RuntimeError("SQL diagnostic produced a different context")
+            if _logical_state(database) != state_before:
+                raise RuntimeError("SQLite logical state changed during preparations")
         assert reference is not None
         rendered_hash = hashlib.sha256(reference.render().encode()).hexdigest()
         assessment = [flag.value for flag in reference.assessment.flags]
@@ -175,6 +219,23 @@ async def measure(database: Path, samples: int) -> dict[str, object]:
         "state_table_counts_before": rows_before,
         "state_table_counts_after": rows_after,
         "samples_seconds": times,
+        "state_verified_after_each_sample": verify_each,
+        "provenance_verified_after_each_sample": verify_each,
+        "untimed_sql_selects": (
+            sum(statement.lstrip().upper().startswith("SELECT") for statement in sql_statements)
+            if verify_each
+            else None
+        ),
+        "untimed_sql_writes": (
+            sum(
+                statement.lstrip()
+                .upper()
+                .startswith(("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER"))
+                for statement in sql_statements
+            )
+            if verify_each
+            else None
+        ),
         "sample_process_cpu_seconds": sample_cpu_seconds,
         "process_max_rss_native_units": (
             resource.getrusage(resource.RUSAGE_SELF).ru_maxrss if resource is not None else None
@@ -184,7 +245,9 @@ async def measure(database: Path, samples: int) -> dict[str, object]:
         "rendered_sha256": rendered_hash,
         "assessment_flags": assessment,
         "assessment_repr": repr(reference.assessment),
+        "candidate_count": reference.working_memory.candidate_count,
         "selected_count": len(reference.items),
+        "estimated_context_tokens": reference.estimated_tokens,
         "evidence": evidence,
         "logical_database_bytes_before": storage_before,
         "logical_database_bytes_after": storage_after,
@@ -196,8 +259,9 @@ def main() -> None:
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--verify-each", action="store_true")
     args = parser.parse_args()
-    result = asyncio.run(measure(args.database, args.samples))
+    result = asyncio.run(measure(args.database, args.samples, verify_each=args.verify_each))
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(
         json.dumps(

@@ -31,9 +31,13 @@ async def test_agent_scale_fixture_and_fixed_state_driver(tmp_path: Path) -> Non
         assert conn.execute(
             "SELECT subject_id, count(*) FROM observations GROUP BY subject_id ORDER BY subject_id"
         ).fetchall() == [("project-000", 12), ("project-001", 12)]
-    report = await measure(database, samples=2)
+    report = await measure(database, samples=2, verify_each=True)
     assert report["subject_counts"] == {"project-000": 12, "project-001": 12}
     assert len(report["samples_seconds"]) == 2
+    assert report["state_verified_after_each_sample"] is True
+    assert report["provenance_verified_after_each_sample"] is True
+    assert report["untimed_sql_selects"] > 0
+    assert report["untimed_sql_writes"] == 0
     assert all(item["found"] for item in report["evidence"].values())
     assert report["logical_database_bytes_before"] == report["logical_database_bytes_after"]
     with pytest.raises(FileExistsError):

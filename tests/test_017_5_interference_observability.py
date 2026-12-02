@@ -635,8 +635,8 @@ async def test_empty_recall_caused_by_inhibition_keeps_the_flag() -> None:
     )
     await probe.process(tenant_id=_TENANT, as_of=_T)
     recalled = await probe.recall(_QUERY, tenant_id=_TENANT, as_of=_T, limit=10)
-    assert len(recalled) == 1
-    only = recalled[0]
+    only = next(item for item in recalled if item.memory_kind is MemoryKind.SEMANTIC)
+    assert all(item.activation < only.activation - 0.05 for item in recalled if item is not only)
     store = stores["inhibition_store"]
     assert isinstance(store, InMemoryInhibitionStore)
     await store.append_traces(

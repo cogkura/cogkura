@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 
@@ -252,6 +253,36 @@ def _select(
     )
 
 
+def test_answer_critical_record_precedes_higher_scored_supplement() -> None:
+    semantic = _semantic(
+        semantic_id="id-cache",
+        memory_key="cache",
+        statement="The cache policy is silver compass.",
+        predicate="cache_policy",
+        object_value="silver compass",
+        slot_key="slot:cache_policy",
+        cardinality=SemanticCardinality.ONE,
+    )
+    supplement = _episode(
+        episode_id="episode-supplement",
+        memory_key="supplement",
+        statement="The team reviewed the cache implementation.",
+        observation_id="observation-supplement",
+    )
+    snapshot = _SELECTOR.select(
+        candidates=[_recall(supplement, score=0.99), _recall(semantic, score=0.1)],
+        goal=RetrievalCue(text="cache policy"),
+        tenant_id=_TENANT,
+        subject_id=_SUBJECT,
+        previous=None,
+        as_of=_T,
+        config=WorkingMemoryConfig(max_items=1, enable_chunking=False),
+        token_estimator=_ESTIMATOR,
+        priority_identities=frozenset({MemoryIdentity(MemoryKind.SEMANTIC, "cache")}),
+    )
+    assert snapshot.items[0].memory.memory_key == "cache"
+
+
 async def _load_colour_collection_fixture(memory: Memory) -> None:
     evidence_time = _T - timedelta(days=60)
     await memory.observe(
@@ -374,7 +405,7 @@ def test_collection_groups_shared_provenance_colours() -> None:
     assert "black" in item.chunk.serialized_text
     assert "navy" in item.chunk.serialized_text
     assert "grey" in item.chunk.serialized_text
-    assert ", and " in item.chunk.serialized_text
+    assert all(statement in item.chunk.serialized_text for _, statement in colour_specs)
 
 
 def test_independent_many_hiking_and_skiing_are_separate_chunks() -> None:
@@ -711,7 +742,7 @@ def test_token_budget_trims_collection_members_deterministically() -> None:
 
     class TightEstimator:
         def estimate(self, text: str) -> int:
-            if "and" in text and text.count(",") >= 1:
+            if text.count("Customer prefers") >= 3:
                 return 20
             return 4
 
@@ -898,7 +929,8 @@ def test_semantic_with_support_episode_outranks_semantic() -> None:
         memory_kind=MemoryKind.SEMANTIC,
         memory_key="jacket-size",
     )
-    assert chunk_item.chunk.serialized_text == semantic.statement
+    assert semantic.statement in chunk_item.chunk.serialized_text
+    assert support.statement in chunk_item.chunk.serialized_text
     ordered_keys = [recall.memory.memory_key for recall in chunk_item.member_recalls]
     assert ordered_keys[0] == "size-update"
     assert "jacket-size" in ordered_keys
@@ -934,7 +966,7 @@ def test_semantic_with_support_semantic_first_unchanged() -> None:
     assert chunk_item.chunk.serialized_text == semantic.statement
 
 
-def test_semantic_with_support_serializes_semantic_only_when_structured() -> None:
+def test_semantic_with_support_preserves_support_qualification() -> None:
     semantic = _semantic(
         semantic_id="id-light",
         memory_key="lightweight",
@@ -971,8 +1003,8 @@ def test_semantic_with_support_serializes_semantic_only_when_structured() -> Non
         if item.chunk and item.chunk.chunk_type is WorkingMemoryChunkType.SEMANTIC_WITH_SUPPORT
     )
     assert chunk_item.chunk is not None
-    assert chunk_item.chunk.serialized_text == semantic.statement
-    assert "size L" not in chunk_item.chunk.serialized_text
+    assert semantic.statement in chunk_item.chunk.serialized_text
+    assert "size L" in chunk_item.chunk.serialized_text
     assert len(chunk_item.member_recalls) == 2
     member_keys = {recall.memory.memory_key for recall in chunk_item.member_recalls}
     assert member_keys == {"lightweight", "light-support"}
@@ -982,6 +1014,10 @@ def test_semantic_with_support_serializes_semantic_only_when_structured() -> Non
         if identity.memory_key == "light-support"
     )
     assert support_identity.memory_kind is MemoryKind.EPISODE
+    legacy_chunk = replace(chunk_item.chunk, serialized_text=semantic.statement)
+    legacy_item = replace(chunk_item, chunk=legacy_chunk)
+    legacy_snapshot = replace(snapshot, items=(legacy_item,), selected_count=1)
+    assert {item.memory.memory_key for item in legacy_snapshot.recall_results} == {"lightweight"}
 
 
 def test_semantic_with_support_multiple_episodes_primary_remains_semantic() -> None:
@@ -1031,9 +1067,9 @@ def test_semantic_with_support_multiple_episodes_primary_remains_semantic() -> N
         "support-b",
         "jacket-size",
     ]
-    assert chunk.serialized_text == semantic.statement
-    assert "Actually" not in chunk.serialized_text
-    assert "Confirmed large" not in chunk.serialized_text
+    assert semantic.statement in chunk.serialized_text
+    assert "Actually" in chunk.serialized_text
+    assert "Confirmed large" in chunk.serialized_text
 
 
 def test_malformed_semantic_with_support_raises_early() -> None:
@@ -1158,11 +1194,11 @@ async def test_short_cue_prepare_context_with_outranking_support() -> None:
     )
     rendered = context.render()
     assert isinstance(rendered, str)
-    assert "Actually" not in rendered
+    assert all(result.memory.statement in rendered for result in context.recall_results)
 
 
 @pytest.mark.asyncio
-async def test_prepare_context_semantic_with_support_omits_support_text() -> None:
+async def test_prepare_context_semantic_with_support_retains_support_text() -> None:
     memory = _memory()
     memory._working_memory_config = WorkingMemoryConfig(max_items=4, candidate_pool_size=20)
     t_pref = _T - timedelta(days=30)
@@ -1200,8 +1236,8 @@ async def test_prepare_context_semantic_with_support_omits_support_text() -> Non
     )
     rendered = context.render()
     assert "lightweight" in rendered.lower()
-    assert "size L" not in rendered
-    assert "windbreaker" not in rendered.lower()
+    assert "size L" in rendered
+    assert "windbreaker" in rendered.lower()
     assert len(context.recall_results) >= 1
 
 
