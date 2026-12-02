@@ -1,0 +1,33 @@
+--- a/src/cogkura/algorithms/activation.py
++++ b/src/cogkura/algorithms/activation.py
+@@ -1465,7 +1465,7 @@
+     text_match = _text_match_metrics(
+         cue.text,
+         candidate.text,
+-        idf_weights=idf_weights,
++        idf_weights=None,
+         precision_enabled=config.enable_text_precision_matching,
+     )
+     accessibility_partial = (
+@@ -1474,20 +1474,12 @@
+             cue,
+             config,
+             effective_entity_ids=effective_entity_ids,
+-            text_similarity=lambda _query, _text: text_match.coverage,
++            text_similarity=lambda _query, _text: 1.0 + text_match.coverage,
+         )
+         if config.enable_partial_matching
+         else 0.0
+     )
+     ranking_partial = accessibility_partial
+-    if config.enable_partial_matching and config.enable_text_precision_matching:
+-        ranking_partial = _calculate_partial_match(
+-            candidate,
+-            cue,
+-            config,
+-            effective_entity_ids=effective_entity_ids,
+-            text_similarity=lambda _query, _text: text_match.cue_fit,
+-        )
+     current_state = _current_state_activation(
+         candidate,
+         current_state_cue=current_state_cue,

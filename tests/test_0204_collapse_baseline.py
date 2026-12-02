@@ -1,5 +1,6 @@
 """Evidence-integrity regressions for previously unsafe lexical collapse."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 
@@ -117,3 +118,45 @@ def test_similar_distinct_population_remains_bounded_and_deterministic(
     second = ACTRDeclarativeActivator().rank(**arguments)
     assert len(first) == 50
     assert [item.memory.memory_key for item in first] == [item.memory.memory_key for item in second]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Known 0.20.4 release blocker: similar recent episodes crowd out direct evidence",
+)
+def test_direct_incident_evidence_survives_a_crowded_recall_limit() -> None:
+    recent = _T + timedelta(days=14)
+    notes = [
+        activation_candidate_from_episode(
+            replace(
+                _episode(
+                    f"note-{index:02}",
+                    f"project-000: Engineering note {index}: routine documentation "
+                    f"review for component {index % 17}.",
+                ),
+                started_at=recent,
+                ended_at=recent,
+                created_at=recent,
+                updated_at=recent,
+            )
+        )
+        for index in range(30)
+    ]
+    incident = activation_candidate_from_episode(
+        _episode(
+            "incident",
+            "project-000: An expired database connection pool caused intermittent "
+            "recall failures during deployment; restarting workers restored service.",
+        )
+    )
+    results = ACTRDeclarativeActivator().rank(
+        candidates=[*notes, incident],
+        cue=RetrievalCue(
+            text="project-000 recall deployment incident database connection failures"
+        ),
+        references={},
+        as_of=_T + timedelta(days=16),
+        config=ActivationConfig(retrieval_threshold=-10),
+        limit=10,
+    )
+    assert any(item.memory.memory_key == "incident" for item in results)
