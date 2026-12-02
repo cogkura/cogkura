@@ -243,6 +243,34 @@ def test_unrelated_population_does_not_change_threshold_eligibility() -> None:
     assert eligible[0] == eligible[1]
 
 
+@pytest.mark.xfail(strict=True, reason="Unrelated population reverses fixed candidate ranking")
+def test_unrelated_population_does_not_reverse_existing_candidate_order() -> None:
+    fixed = [
+        activation_candidate_from_episode(_episode("a", "alpha")),
+        activation_candidate_from_episode(_episode("b", "alpha bravo filler0 filler1 filler2")),
+    ]
+    orderings = []
+    for count in (1, 100):
+        distractors = [
+            activation_candidate_from_episode(
+                _episode(f"noise-{index}", f"unrelated{index} othergarbage{index}")
+            )
+            for index in range(count)
+        ]
+        results = ACTRDeclarativeActivator().rank(
+            candidates=[*fixed, *distractors],
+            cue=RetrievalCue(text="alpha bravo charlie delta epsilon"),
+            references={},
+            as_of=_T + timedelta(days=16),
+            config=ActivationConfig(retrieval_threshold=-10),
+            limit=200,
+        )
+        orderings.append(
+            [item.memory.memory_key for item in results if item.memory.memory_key in {"a", "b"}]
+        )
+    assert orderings[0] == orderings[1]
+
+
 @pytest.mark.asyncio
 async def test_out_of_scope_growth_does_not_change_scoped_target_activation() -> None:
     memory = Memory(activation_config=ActivationConfig(retrieval_threshold=-10))
