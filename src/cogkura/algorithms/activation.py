@@ -656,6 +656,7 @@ class ACTRDeclarativeActivator:
                 as_of=as_of,
                 relevance_context=relevance_context,
             ),
+            candidates=candidates,
             rank_by_identity=rank_by_identity,
             config=config,
         )
@@ -910,6 +911,7 @@ class ACTRDeclarativeActivator:
                 as_of=as_of,
                 relevance_context=relevance_context,
             ),
+            candidates=candidates,
             rank_by_identity=rank_by_identity,
             config=config,
         )
@@ -4162,6 +4164,7 @@ def _merge_semantic_admissions(
     soft: _SemanticAdmissionOutcome,
     current: _SemanticAdmissionOutcome,
     *,
+    candidates: Sequence[ActivationCandidate],
     rank_by_identity: Mapping[MemoryIdentity, float],
     config: ActivationConfig,
 ) -> _SemanticAdmissionOutcome:
@@ -4183,12 +4186,25 @@ def _merge_semantic_admissions(
             continue
         combined_semantics.add(identity)
 
-    admitted = set(soft.admitted) | set(current.admitted)
-    for identity in current.current_admitted:
-        if identity in capped_out:
-            admitted.discard(identity)
-    matched_semantics = soft.matched_semantics | current.matched_semantics
+    # A current-path support episode is justified only by a semantic parent
+    # that survives the combined cap. The slot path retains its own supports.
     current_admitted = current.current_admitted - frozenset(capped_out)
+    admitted = set(soft.admitted) | set(current_admitted)
+    if current_admitted:
+        episode_by_id = _episode_by_id(candidates)
+        for candidate in candidates:
+            if candidate.identity not in current_admitted:
+                continue
+            memory = candidate.memory
+            if not isinstance(memory, StoredSemanticMemory):
+                continue
+            for derivation in memory.derivations:
+                if derivation.relation is not SemanticDerivationRelation.SUPPORTS:
+                    continue
+                episode = episode_by_id.get(derivation.episode_id)
+                if episode is not None:
+                    admitted.add(episode.identity)
+    matched_semantics = soft.matched_semantics | current.matched_semantics
     return _SemanticAdmissionOutcome(
         admitted=frozenset(admitted),
         matched_semantics=matched_semantics,
