@@ -10,13 +10,12 @@ Cogkura `0.13` tightens when semantic slot admission runs, improves episodic ass
 
 Entity ids and incident tag seeding remain **spreading and partial-match seeds only** — they do not open slot admission unless `force_slot_admission` is set or `slot_admission_requires_current_state_or_predicate` is disabled.
 
-## 0.20.4 candidate: combined cap justification
+## 0.20.4: combined cap justification
 
 A below-threshold supporting episode remains soft-admitted only when an
 applicable semantic parent survives the combined admission cap, or another
 existing admission route independently qualifies the episode. The parent
-need not appear in the final rendered context. The correction is under
-release validation; see the [release findings](findings/0.20.4-release-scope-resolution.md).
+need not appear in the final rendered context. For validation and release status, see the [release findings](findings/0.20.4-release-scope-resolution.md).
 
 ## Gated slot admission (Slice A)
 

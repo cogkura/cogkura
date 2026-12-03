@@ -1,0 +1,12 @@
+diff --git a/src/cogkurabench/backends/cogkura.py b/src/cogkurabench/backends/cogkura.py
+index dd4f793..20e4e87 100644
+--- a/src/cogkurabench/backends/cogkura.py
++++ b/src/cogkurabench/backends/cogkura.py
+@@ -329,6 +329,7 @@ class CogKuraBackend:
+             "0.20.1",
+             "0.20.2",
+             "0.20.3",
++            "0.20.4",
+         }:
+             raise ValidationError(
+                 "correction profiles require CogKura 0.18.2, 0.18.3, 0.18.4, 0.19.5, "

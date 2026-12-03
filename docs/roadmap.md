@@ -378,7 +378,7 @@ These milestones describe the SQLite work consolidated into the 0.19.5 release, 
 - The [design](design-core-architecture-freeze-0.20.3.md) defines the phased
   work and release gates; the published baseline is tag `v0.20.3`.
 
-## 0.20.4 — Admission integrity (candidate)
+## 0.20.4 — Admission integrity
 
 - Validate the admission-cap correction against published 0.20.3, with no
   broader retrieval or evidence-integrity changes. Publication requires

@@ -1,6 +1,6 @@
 # CogKura Core Agent integration handoff
 
-> **0.20.4 candidate:** This is an admission-only release under validation.
+> **0.20.4 handoff:** This is an admission-only release.
 > Continue pinning published Core 0.20.3 until 0.20.4 is approved, published
 > and independently verified. Historical semantic evidence may still be
 > suppressed by collapse; assessment may differ from delivered context and
@@ -10,8 +10,7 @@
 
 
 **Published baseline:** Core 0.20.3, tag `v0.20.3`, commit
-`a31f71e222dd231ed9643bc1d1cc109e3e8153dd`. Core 0.20.4 is a candidate;
-publication and artifact verification remain pending.
+`a31f71e222dd231ed9643bc1d1cc109e3e8153dd`. Core 0.20.4 requires publication and artifact verification before adoption.
 
 ## Runtime and identities
 
