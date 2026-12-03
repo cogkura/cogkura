@@ -271,6 +271,42 @@ def test_unrelated_population_does_not_reverse_existing_candidate_order() -> Non
     assert orderings[0] == orderings[1]
 
 
+@pytest.mark.xfail(strict=True, reason="Unrelated shared words reverse fixed candidate ranking")
+@pytest.mark.parametrize(
+    ("first", "second", "common_word"),
+    [("alpha", "bravo filler0 filler1", "alpha"), ("bravo", "charlie filler0 filler1", "bravo")],
+    ids=["alpha-token", "bravo-token"],
+)
+def test_unrelated_shared_word_does_not_reverse_existing_candidate_order(
+    first: str, second: str, common_word: str
+) -> None:
+    # The added records share a word only; they carry no entity associations.
+    fixed = [
+        activation_candidate_from_episode(_episode("a", first)),
+        activation_candidate_from_episode(_episode("b", second)),
+    ]
+    orderings = []
+    for count in (1, 100):
+        unrelated = [
+            activation_candidate_from_episode(
+                _episode(f"noise-{i}", f"{common_word} unrelated item{i}")
+            )
+            for i in range(count)
+        ]
+        results = ACTRDeclarativeActivator().rank(
+            candidates=[*fixed, *unrelated],
+            cue=RetrievalCue(text="alpha bravo charlie delta epsilon"),
+            references={},
+            as_of=_T + timedelta(days=16),
+            config=ActivationConfig(retrieval_threshold=-10),
+            limit=200,
+        )
+        orderings.append(
+            [item.memory.memory_key for item in results if item.memory.memory_key in {"a", "b"}]
+        )
+    assert orderings[0] == orderings[1]
+
+
 @pytest.mark.asyncio
 async def test_out_of_scope_growth_does_not_change_scoped_target_activation() -> None:
     memory = Memory(activation_config=ActivationConfig(retrieval_threshold=-10))
