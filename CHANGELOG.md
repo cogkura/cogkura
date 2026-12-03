@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.4] — Admission integrity (candidate)
+
+### Fixed
+
+- Keep a below-threshold supporting episode soft-admitted only while a
+  qualifying semantic parent survives the combined admission cap, unless an
+  independent existing admission route applies.
+
+### Preserved contracts and known limits
+
+- Preserve the published 0.20.3 public assessment, context and provenance
+  interfaces; the broader evidence-integrity research is deferred.
+- Historical semantic evidence or competing claims can still be suppressed
+  during collapse; candidate assessment can differ from delivered context.
+  Population-dependent cue inference and bounded retrieval remain limitations.
+- Candidate validation and publication approval remain pending; see the
+  [release findings](docs/findings/0.20.4-release-scope-resolution.md).
+
 ## [0.20.3] — Architecture freeze and Agent handoff
 
 ### Changed

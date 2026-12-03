@@ -371,12 +371,20 @@ These milestones describe the SQLite work consolidated into the 0.19.5 release, 
 - The [release findings](findings/0.20.2-release.md) record the published
   candidate, evidence and bounded approvals.
 
-## 0.20.3 — Architecture freeze and Agent handoff (in progress)
+## 0.20.3 — Architecture freeze and Agent handoff (released)
 
 - Validate subject-scoped processing and Agent-facing public APIs, investigate
   scoped-read scaling, and consolidate the cognitive and operational contracts.
 - The [design](design-core-architecture-freeze-0.20.3.md) defines the phased
-  work and release gates. Candidate validation and release approval remain open.
+  work and release gates; the published baseline is tag `v0.20.3`.
+
+## 0.20.4 — Admission integrity (candidate)
+
+- Validate the admission-cap correction against published 0.20.3, with no
+  broader retrieval or evidence-integrity changes. Publication requires
+  explicit approval. See the [release findings](findings/0.20.4-release-scope-resolution.md).
+- Preserve research for a separately authorised 0.21.0 architecture informed
+  by practical Agent, Bench and Demo evidence.
 
 ## Later
 

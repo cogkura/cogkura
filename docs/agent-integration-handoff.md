@@ -1,11 +1,17 @@
 # CogKura Core Agent integration handoff
 
-**Working draft for 0.20.3.** Do not pin a 0.20.3 release from this document
-until an exact candidate has completed its independent review and the release
-owner has approved and published it. The current released baseline is Core
-0.20.2, tag `v0.20.2`, commit
-`fb72911ce58173bf3669181d0e2c25eeefeaa58d`. The final 0.20.3 handoff must record
-its own tag and verified artifact identities.
+> **0.20.4 candidate:** This is an admission-only release under validation.
+> Continue pinning published Core 0.20.3 until 0.20.4 is approved, published
+> and independently verified. Historical semantic evidence may still be
+> suppressed by collapse; assessment may differ from delivered context and
+> population-dependent inference may affect retrieval. Preserve missing-knowledge
+> handling and do not present incomplete evidence as established knowledge.
+> See [release findings](findings/0.20.4-release-scope-resolution.md).
+
+
+**Published baseline:** Core 0.20.3, tag `v0.20.3`, commit
+`a31f71e222dd231ed9643bc1d1cc109e3e8153dd`. Core 0.20.4 is a candidate;
+publication and artifact verification remain pending.
 
 ## Runtime and identities
 
