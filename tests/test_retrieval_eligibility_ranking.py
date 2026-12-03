@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
+
+import pytest
 
 from cogkura.algorithms.activation import (
     ACTRDeclarativeActivator,
@@ -149,6 +151,124 @@ def _recall(
     )
 
 
+def test_text_match_alone_does_not_bypass_normal_admission() -> None:
+    episode = _episode(
+        episode_id="ep-exact",
+        memory_key="exact-match",
+        statement="Database connection failure incident.",
+    )
+    activator = ACTRDeclarativeActivator()
+    candidate = activation_candidate_from_episode(episode)
+    cue = RetrievalCue(text="database connection failure incident")
+    for threshold, should_pass in ((-10.0, True), (5.0, False)):
+        inspection = activator.inspect(
+            candidates=[candidate],
+            cue=cue,
+            references={},
+            as_of=_T1,
+            config=ActivationConfig(retrieval_threshold=threshold),
+            limit=1,
+            tenant_id="company_123",
+            subject_id="team",
+        )
+        records = (*inspection.returned, *inspection.rejected)
+        assert len(records) == 1
+        assert records[0].passed_threshold is should_pass
+        assert not records[0].soft_admitted
+        assert bool(inspection.returned) is should_pass
+
+
+@pytest.mark.parametrize(
+    "enable_seeding",
+    [
+        pytest.param(
+            True,
+            marks=pytest.mark.xfail(
+                strict=True, reason="An unrelated entity is inferred from an incidental word"
+            ),
+        ),
+        False,
+    ],
+    ids=["implicit-seeding", "seeding-disabled"],
+)
+def test_unrelated_entity_does_not_change_target_activation(enable_seeding: bool) -> None:
+    target = activation_candidate_from_episode(
+        _episode(
+            episode_id="target",
+            memory_key="target",
+            statement="alpha bravo charlie delta epsilon",
+        )
+    )
+    unrelated = activation_candidate_from_episode(
+        _episode(
+            episode_id="noise",
+            memory_key="noise",
+            statement="alpha unrelated stock",
+            entity_ids=("alpha-unrelated",),
+        )
+    )
+    activations = []
+    for candidates in ([target], [target, unrelated]):
+        results = ACTRDeclarativeActivator().rank(
+            candidates=candidates,
+            cue=RetrievalCue(text="alpha bravo charlie delta epsilon"),
+            references={},
+            as_of=_T1,
+            config=ActivationConfig(
+                retrieval_threshold=-10, enable_text_entity_seeding=enable_seeding
+            ),
+            limit=5,
+        )
+        activations.append(
+            next(item.activation for item in results if item.memory.memory_key == "target")
+        )
+    assert activations[0] == pytest.approx(activations[1], abs=1e-12)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="An unrelated inferred entity reverses fixed candidate order"
+)
+def test_unrelated_inferred_entity_does_not_reverse_existing_candidate_order() -> None:
+    old_direct = activation_candidate_from_episode(
+        _episode(
+            episode_id="a",
+            memory_key="a",
+            statement="alpha bravo charlie delta epsilon",
+            started_at=_T1 - timedelta(days=8),
+        )
+    )
+    recent_partial = activation_candidate_from_episode(
+        _episode(
+            episode_id="b",
+            memory_key="b",
+            statement="alpha",
+            started_at=_T1 - timedelta(days=3),
+        )
+    )
+    unrelated = activation_candidate_from_episode(
+        _episode(
+            episode_id="noise",
+            memory_key="noise",
+            statement="alpha unrelated stock",
+            entity_ids=("alpha-unrelated",),
+        )
+    )
+    orderings = []
+    for candidates in ([old_direct, recent_partial], [old_direct, recent_partial, unrelated]):
+        results = ACTRDeclarativeActivator().rank(
+            candidates=candidates,
+            cue=RetrievalCue(text="alpha bravo charlie delta epsilon"),
+            references={},
+            as_of=_T1,
+            config=ActivationConfig(retrieval_threshold=-10),
+            limit=5,
+        )
+        orderings.append(
+            [item.memory.memory_key for item in results if item.memory.memory_key in {"a", "b"}]
+        )
+    assert orderings[0] == orderings[1]
+
+
 def test_admitted_below_threshold_remains_eligible() -> None:
     activator = ACTRDeclarativeActivator()
     postgres_episode = _episode(
@@ -201,6 +321,65 @@ def test_admitted_below_threshold_remains_eligible() -> None:
     )
     keys = {result.memory.memory_key for result in results}  # type: ignore[union-attr]
     assert "backing-postgres" in keys
+
+
+@pytest.mark.xfail(strict=True, reason="Unrelated shared word changes capped soft admission")
+def test_unrelated_shared_word_does_not_change_capped_semantic_admission() -> None:
+    first = _semantic(
+        semantic_id="sem-a",
+        memory_key="sem-a",
+        statement="alpha",
+        status=SemanticMemoryStatus.ACTIVE,
+        predicate="alpha",
+        object_value="alpha",
+    )
+    second = _semantic(
+        semantic_id="sem-b",
+        memory_key="sem-b",
+        statement="bravo filler0 filler1",
+        status=SemanticMemoryStatus.ACTIVE,
+        predicate="bravo",
+        object_value="bravo",
+    )
+    admitted = []
+    for count in (1, 100):
+        candidates = [
+            activation_candidate_from_semantic(first),
+            activation_candidate_from_semantic(second),
+        ]
+        candidates.extend(
+            activation_candidate_from_episode(
+                _episode(
+                    episode_id=f"noise-{index}",
+                    memory_key=f"noise-{index}",
+                    statement=f"alpha unrelated item{index}",
+                )
+            )
+            for index in range(count)
+        )
+        inspection = ACTRDeclarativeActivator().inspect(
+            candidates=candidates,
+            cue=RetrievalCue(text="alpha bravo charlie delta epsilon"),
+            references={},
+            as_of=_T1,
+            config=ActivationConfig(
+                retrieval_threshold=5,
+                max_soft_admitted_semantics=1,
+                enable_duplicate_collapse=False,
+            ),
+            limit=200,
+            tenant_id="company_123",
+            subject_id="team",
+        )
+        admitted.append(
+            [
+                item.memory.memory_key
+                for item in inspection.returned
+                if item.memory.memory_key in {"sem-a", "sem-b"} and item.soft_admitted
+            ]
+        )
+    assert len(admitted[0]) == len(admitted[1]) == 1
+    assert admitted[0] == admitted[1]
 
 
 def test_admission_does_not_override_stronger_ranking() -> None:

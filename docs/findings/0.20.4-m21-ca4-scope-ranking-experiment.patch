@@ -1,0 +1,68 @@
+--- a/src/cogkura/algorithms/activation.py
++++ b/src/cogkura/algorithms/activation.py
+@@ -618,6 +618,7 @@
+                 reinstatement_policy=self._reinstatement_policy,
+                 semantic_support_context_policy=self._semantic_support_context_policy,
+                 support_context_cache=support_context_cache,
++                physical_scope=subject_id,
+             )
+             scored.append(result)
+             rank_by_identity[_result_identity(result)] = rank_activation
+@@ -873,6 +874,7 @@
+                 reinstatement_policy=self._reinstatement_policy,
+                 semantic_support_context_policy=self._semantic_support_context_policy,
+                 support_context_cache=support_context_cache,
++                physical_scope=subject_id,
+             )
+             scored.append(result)
+             rank_by_identity[_result_identity(result)] = rank_activation
+@@ -1450,6 +1452,7 @@
+     reinstatement_policy: ContextReinstatementPolicy,
+     semantic_support_context_policy: SemanticSupportContextPolicy,
+     support_context_cache: SupportContextMatchCache | None,
++    physical_scope: str | None,
+ ) -> tuple[RecallResult, float]:
+     identity = candidate.identity
+     stored_traces = references.get(identity, ())
+@@ -1482,13 +1485,30 @@
+         else 0.0
+     )
+     ranking_partial = accessibility_partial
+-    if config.enable_partial_matching and config.enable_text_precision_matching:
++    ranking_match = _text_match_metrics(
++        cue.text, candidate.text, idf_weights=None,
++        precision_enabled=config.enable_text_precision_matching,
++    )
++    rank_similarity = ranking_match.cue_fit if config.enable_text_precision_matching else ranking_match.coverage
++    if physical_scope and cue.subject_id == physical_scope and cue.text:
++        query_tokens, memory_tokens, _ = _token_overlap(cue.text, candidate.text)
++        scope_tokens = _tokenize(physical_scope)
++        scoped_query = query_tokens - scope_tokens
++        scoped_memory = memory_tokens - scope_tokens
++        if scoped_query:
++            matched = scoped_query.intersection(scoped_memory)
++            rank_similarity = (
++                _cue_fit_from_overlap(scoped_query, scoped_memory, matched, None)
++                if config.enable_text_precision_matching
++                else _coverage_from_overlap(scoped_query, scoped_memory, matched, None)
++            )
++    if config.enable_partial_matching:
+         ranking_partial = _calculate_partial_match(
+             candidate,
+             cue,
+             config,
+             effective_entity_ids=effective_entity_ids,
+-            text_similarity=lambda _query, _text: text_match.cue_fit,
++            text_similarity=lambda _query, _text: rank_similarity,
+         )
+     current_state = _current_state_activation(
+         candidate,
+@@ -1543,7 +1563,7 @@
+     )
+     matched_entities = len(set(effective_entity_ids).intersection(candidate.entity_ids))
+     text_coverage = text_match.coverage
+-    text_cue_fit = text_match.cue_fit
++    text_cue_fit = rank_similarity
+     slot_fit_source = _slot_fit_source(candidate, slot_fit)
+     observation_evidence_ids = _observation_evidence_ids(candidate)
+     spread_hop = (

@@ -1,0 +1,11 @@
+--- a/src/cogkura/algorithms/activation.py
++++ b/src/cogkura/algorithms/activation.py
+@@ -1959,7 +1959,7 @@
+             if entity_id in seeded:
+                 continue
+             entity_tokens = _tokenize(entity_id)
+-            if entity_tokens.intersection(cue_tokens):
++            if entity_tokens and entity_tokens.issubset(cue_tokens):
+                 seeded.add(entity_id)
+                 continue
+             if entity_id.lower() in cue_tokens:

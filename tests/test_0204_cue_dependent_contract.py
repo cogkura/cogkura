@@ -243,6 +243,50 @@ def test_unrelated_population_does_not_change_threshold_eligibility() -> None:
     assert eligible[0] == eligible[1]
 
 
+@pytest.mark.xfail(strict=True, reason="Incidental shared words change target activation")
+def test_unrelated_shared_word_does_not_change_target_activation() -> None:
+    target = activation_candidate_from_episode(_episode("target", "alpha bravo charlie delta"))
+    activations = []
+    for count in (1, 100):
+        unrelated = [
+            activation_candidate_from_episode(_episode(f"noise-{i}", f"alpha unrelated item{i}"))
+            for i in range(count)
+        ]
+        results = ACTRDeclarativeActivator().rank(
+            candidates=[target, *unrelated],
+            cue=RetrievalCue(text="alpha bravo charlie delta epsilon"),
+            references={},
+            as_of=_T + timedelta(days=16),
+            config=ActivationConfig(retrieval_threshold=-10),
+            limit=200,
+        )
+        activations.append(
+            next(item.activation for item in results if item.memory.memory_key == "target")
+        )
+    assert activations[0] == pytest.approx(activations[1], abs=1e-12)
+
+
+@pytest.mark.xfail(strict=True, reason="Activation coverage still uses population-relative IDF")
+def test_activation_coverage_diagnostic_matches_population_stable_input() -> None:
+    target = activation_candidate_from_episode(_episode("target", "alpha bravo charlie delta"))
+    distractors = [
+        activation_candidate_from_episode(_episode(f"noise-{i}", f"alpha unrelated item{i}"))
+        for i in range(30)
+    ]
+    rows = ACTRDeclarativeActivator().rank(
+        candidates=[target, *distractors],
+        cue=RetrievalCue(text="alpha bravo charlie delta epsilon"),
+        references={},
+        as_of=_T + timedelta(days=16),
+        config=ActivationConfig(retrieval_threshold=-10),
+        limit=100,
+    )
+    result = next(item for item in rows if item.memory.memory_key == "target")
+    assert result.diagnostics is not None
+    assert result.diagnostics.text_coverage == pytest.approx(0.8)
+    assert result.diagnostics.accessibility_partial == pytest.approx(-0.2)
+
+
 @pytest.mark.xfail(strict=True, reason="Unrelated population reverses fixed candidate ranking")
 def test_unrelated_population_does_not_reverse_existing_candidate_order() -> None:
     fixed = [
