@@ -66,8 +66,7 @@ async def _outputs(memory: Memory, *, observations: int = 100) -> list[dict[str,
         )
         assert repeated == context
         assert context.estimated_tokens <= budget
-        candidate_assessment = await memory.assess_memory(query, **kwargs)
-        assert context.assessment.retrieved_count <= candidate_assessment.retrieved_count
+        assert context.assessment == await memory.assess_memory(query, **kwargs)
         if query == missing:
             assert MemoryAssessmentFlag.MISSING_KNOWLEDGE in context.assessment.flags
         elif scoped:

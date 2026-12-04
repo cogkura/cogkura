@@ -12,8 +12,6 @@ from cogkura.algorithms.activation import (
     ACTRDeclarativeActivator,
     DeclarativeActivator,
     _RankedRetrieval,
-    _results_near_duplicate,
-    _temporal_retrieval_mode,
     build_episode_slot_index,
     build_episode_support_index,
     build_episode_support_provenance_index,
@@ -52,13 +50,7 @@ from cogkura.algorithms.learning import (
     calculate_association_strength,
     learning_context_key,
 )
-from cogkura.algorithms.metamemory import (
-    DeterministicMemoryMonitor,
-    MemoryAnswerability,
-    MemoryMonitor,
-    _assess_answerability,
-    _has_resolving_semantic_assertion,
-)
+from cogkura.algorithms.metamemory import DeterministicMemoryMonitor, MemoryMonitor
 from cogkura.algorithms.reconsolidation import (
     DeterministicSemanticReconciler,
     SemanticReconciler,
@@ -108,7 +100,6 @@ from cogkura.models import (
     LearningOutcome,
     LearningResult,
     MemoryAssessment,
-    MemoryAssessmentFlag,
     MemoryContext,
     MemoryIdentity,
     MemoryKind,
@@ -122,7 +113,6 @@ from cogkura.models import (
     RecallResult,
     RetrievalCue,
     RetrievalInterferenceObservability,
-    SemanticCardinality,
     SemanticConsolidationResult,
     SemanticCorrectionConfig,
     SemanticDecisionOutcome,
@@ -142,9 +132,7 @@ from cogkura.models import (
     StoredSemanticMemory,
     StoredSemanticRevision,
     WorkingMemoryConfig,
-    WorkingMemoryRejectionReason,
     WorkingMemorySnapshot,
-    _render_working_memory,
     _source_positive_limit,
 )
 from cogkura.observations.encoding_context import RetrievalContext
@@ -1304,52 +1292,6 @@ class Memory:
         )
         wm_candidates = prepared.results[: wm_config.candidate_pool_size]
         mm_candidates = prepared.results[: mm_config.candidate_pool_size]
-        candidate_assessment = self._assess_memory_from_results(
-            prepared=prepared,
-            candidates=mm_candidates,
-            tenant_id=tenant_id,
-            subject_id=subject_id,
-        )
-        temporal_mode = _temporal_retrieval_mode(
-            prepared.query_cue, valid_at=prepared.valid_at, config=self._activation_config
-        )
-        if (
-            _assess_answerability(
-                mm_candidates,
-                prepared.query_cue,
-                valid_at=prepared.valid_at,
-                activation_config=self._activation_config,
-            )
-            is MemoryAnswerability.RESOLVED
-        ):
-            priority_identities = frozenset(
-                _identity_from_recall(result)
-                for result in mm_candidates
-                if _has_resolving_semantic_assertion(
-                    (result,),
-                    prepared.query_cue,
-                    activation_config=self._activation_config,
-                    temporal_mode=temporal_mode,
-                )
-            )
-        else:
-            priority_identities = frozenset()
-        if priority_identities:
-            # A wider assessment pool may contain the only resolving record.
-            # Admit it before supplementary items without exceeding the
-            # configured working-memory candidate bound.
-            wm_candidates = tuple(
-                [
-                    result
-                    for result in mm_candidates
-                    if _identity_from_recall(result) in priority_identities
-                ]
-                + [
-                    result
-                    for result in wm_candidates
-                    if _identity_from_recall(result) not in priority_identities
-                ]
-            )[: wm_config.candidate_pool_size]
         working_memory = self._select_working_memory_from_results(
             prepared=prepared,
             candidates=wm_candidates,
@@ -1357,129 +1299,13 @@ class Memory:
             subject_id=subject_id,
             previous=previous,
             prompt_budget_tokens=prompt_budget_tokens,
-            priority_identities=priority_identities,
-        )
-        # The selector estimates item text; include the header, bullets and
-        # indentation in the public context's actual rendering budget.
-        budget = working_memory.prompt_budget_tokens
-        selection_budget = budget
-        for _ in range(4):
-            rendered_tokens = self._token_estimator.estimate(
-                _render_working_memory(working_memory.items)
-            )
-            if rendered_tokens <= budget or selection_budget <= 1:
-                break
-            selection_budget = max(1, selection_budget - (rendered_tokens - budget))
-            working_memory = self._select_working_memory_from_results(
-                prepared=prepared,
-                candidates=wm_candidates,
-                tenant_id=tenant_id,
-                subject_id=subject_id,
-                previous=previous,
-                prompt_budget_tokens=selection_budget,
-                priority_identities=priority_identities,
-            )
-        working_memory = replace(working_memory, prompt_budget_tokens=budget)
-        items = list(working_memory.items)
-        while items and self._token_estimator.estimate(_render_working_memory(items)) > budget:
-            items.pop()
-        if len(items) != len(working_memory.items):
-            retained = {item.chunk.chunk_id for item in items if item.chunk is not None}
-            chunks = tuple(
-                replace(
-                    chunk,
-                    selected=False,
-                    rejection_reason=WorkingMemoryRejectionReason.TOKEN_BUDGET.value,
-                )
-                if chunk.selected and chunk.chunk_id not in retained
-                else chunk
-                for chunk in working_memory.chunks
-            )
-            working_memory = replace(
-                working_memory,
-                items=tuple(items),
-                chunks=chunks,
-                selected_count=len(items),
-                selected_chunk_count=sum(item.chunk is not None for item in items),
-                budget_skipped_count=working_memory.budget_skipped_count
-                + len(working_memory.items)
-                - len(items),
-            )
-        working_memory = replace(
-            working_memory,
-            estimated_prompt_tokens=self._token_estimator.estimate(_render_working_memory(items)),
         )
         assessment = self._assess_memory_from_results(
             prepared=prepared,
-            candidates=working_memory.recall_results,
+            candidates=mm_candidates,
             tenant_id=tenant_id,
             subject_id=subject_id,
         )
-        missing_flags = {
-            MemoryAssessmentFlag.MISSING_KNOWLEDGE,
-            MemoryAssessmentFlag.NO_RETRIEVED_MEMORY,
-        }
-        candidate_missing = bool(missing_flags.intersection(candidate_assessment.flags))
-        delivered_missing = bool(missing_flags.intersection(assessment.flags))
-        flags = list(assessment.flags)
-        if (
-            delivered_missing
-            and MemoryAssessmentFlag.MISSING_KNOWLEDGE in candidate_assessment.flags
-            and MemoryAssessmentFlag.MISSING_KNOWLEDGE not in flags
-        ):
-            flags.append(MemoryAssessmentFlag.MISSING_KNOWLEDGE)
-        elif not candidate_missing and delivered_missing:
-            flags = [flag for flag in flags if flag is not MemoryAssessmentFlag.MISSING_KNOWLEDGE]
-            if working_memory.budget_skipped_count or len(items) >= wm_config.max_items:
-                flags.append(MemoryAssessmentFlag.BUDGET_CONSTRAINED)
-            else:
-                flags.append(MemoryAssessmentFlag.EVIDENCE_NOT_DELIVERED)
-        delivered_results = working_memory.recall_results
-        delivered_ids = {_identity_from_recall(result) for result in delivered_results}
-        related_pairs = [
-            (candidate, delivered)
-            for candidate in mm_candidates
-            for delivered in delivered_results
-            if _identity_from_recall(candidate) != _identity_from_recall(delivered)
-            and candidate.memory.statement != delivered.memory.statement
-            and (
-                (
-                    isinstance(candidate.memory, StoredSemanticMemory)
-                    and isinstance(delivered.memory, StoredSemanticMemory)
-                    and candidate.memory.cardinality is SemanticCardinality.ONE
-                    and delivered.memory.cardinality is SemanticCardinality.ONE
-                    and candidate.memory.slot_key == delivered.memory.slot_key
-                )
-                or (
-                    isinstance(candidate.memory, StoredSemanticMemory)
-                    and isinstance(delivered.memory, StoredEpisode)
-                    and any(
-                        derivation.episode_id == delivered.memory.id
-                        for derivation in candidate.memory.derivations
-                    )
-                )
-                or (
-                    isinstance(candidate.memory, StoredEpisode)
-                    and isinstance(delivered.memory, StoredSemanticMemory)
-                    and any(
-                        derivation.episode_id == candidate.memory.id
-                        for derivation in delivered.memory.derivations
-                    )
-                )
-                or _results_near_duplicate(
-                    candidate, delivered, config=self._activation_config, slot_index={}
-                )
-            )
-        ]
-        if related_pairs:
-            # Similarity identifies a relationship that may need qualification;
-            # it does not establish a contradiction or decide which claim wins.
-            flags.append(MemoryAssessmentFlag.RELATED_EVIDENCE_UNRESOLVED)
-        if MemoryAssessmentFlag.EVIDENCE_NOT_DELIVERED not in flags and any(
-            _identity_from_recall(candidate) not in delivered_ids for candidate, _ in related_pairs
-        ):
-            flags.append(MemoryAssessmentFlag.EVIDENCE_NOT_DELIVERED)
-        assessment = replace(assessment, flags=tuple(flags))
         return MemoryContext(
             tenant_id=tenant_id,
             subject_id=subject_id,
@@ -2518,23 +2344,7 @@ class Memory:
         subject_id: str | None,
         previous: WorkingMemorySnapshot | None,
         prompt_budget_tokens: int | None,
-        priority_identities: frozenset[MemoryIdentity] = frozenset(),
     ) -> WorkingMemorySnapshot:
-        if type(self._working_memory_selector) is DeterministicWorkingMemorySelector:
-            return self._working_memory_selector.select(
-                candidates=candidates,
-                goal=prepared.goal_cue,
-                tenant_id=tenant_id,
-                subject_id=subject_id,
-                previous=previous,
-                as_of=prepared.evaluation_time,
-                config=self._working_memory_config,
-                token_estimator=self._token_estimator,
-                prompt_budget_tokens=prompt_budget_tokens,
-                learning_utilities=prepared.learning_utilities,
-                activation_config=self._activation_config,
-                priority_identities=priority_identities,
-            )
         return self._working_memory_selector.select(
             candidates=candidates,
             goal=prepared.goal_cue,

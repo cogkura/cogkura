@@ -1,0 +1,9 @@
+mini/cogkura 12
+software_project_v1/cogkura 24
+helios_v1/cogkura 49
+customer_decision_context_v1/cogkura 1
+interference_v1/cogkura 8
+transient_interference_v1/cogkura 10
+transient_interference_v1/cogkura-interference 10
+TRACE episode returned threshold False soft True activation -5.307710619059805 limit -3.0 reason activation=-5.308; base=-4.470; spread=0.021; partial=-0.858; references=1; matched_entities=0/1; temporal_mode=current; eligibility=entity_slot_admission; admission_reason=entity_slot_admission; rank_activation=-5.845; text_coverage=0.495; text_cue_fit=0.364; slot_fit=0.00; slot_fit_source=support; supports_revision=053bdbffde3bde8e6ad4e76d372545a43246eaa763b6d7ddd92985fc1451e68d; structured_adjustment=-0.50; soft_admitted=true
+TRACE semantic below_threshold threshold False soft False activation -5.042829666678852 limit -3.0 reason activation=-5.043; base=-4.470; spread=0.000; partial=-0.573; references=1; matched_entities=0/1; temporal_mode=current; eligibility=threshold; rank_activation=-5.580; text_coverage=0.495; text_cue_fit=0.364; slot_fit=0.00; slot_fit_source=semantic; semantic_slot=ed8f45cb24f992fb882c34354b125c9e2c61a90d367d4b2fcd57e31c3f7de10c; semantic_status=active; structured_adjustment=-0.50

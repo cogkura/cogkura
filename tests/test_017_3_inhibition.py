@@ -302,9 +302,9 @@ async def test_recorded_inhibition_does_not_change_recall() -> None:
     await control.record_access([control_before[0]], tenant_id=_TENANT, referenced_at=_T)
     after = await inhibited.recall(query, tenant_id=_TENANT, as_of=_T, limit=10)
     control_after = await control.recall(query, tenant_id=_TENANT, as_of=_T, limit=10)
-    assert sorted((item.memory.statement, item.activation, item.score) for item in after) == sorted(
-        (item.memory.statement, item.activation, item.score) for item in control_after
-    )
+    assert [(item.memory.memory_key, item.activation, item.score) for item in after] == [
+        (item.memory.memory_key, item.activation, item.score) for item in control_after
+    ]
 
 
 @pytest.mark.asyncio

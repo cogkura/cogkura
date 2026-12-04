@@ -203,14 +203,22 @@ def _context_memories(context: MemoryContext) -> tuple[_ContextMemory, ...]:
     """List actual selected representations, not derivation-only support."""
     ordered: list[_ContextMemory] = []
     seen: set[MemoryIdentity] = set()
-    for recall in context.recall_results:
-        delivered = _context_memory(
-            recall.memory,
+    for item in context.items:
+        primary = _context_memory(
+            item.recall.memory,
             representation=MemoryProvenanceRepresentation.SELECTED_RENDERED,
         )
-        if delivered.identity not in seen:
-            ordered.append(delivered)
-            seen.add(delivered.identity)
+        if primary.identity not in seen:
+            ordered.append(primary)
+            seen.add(primary.identity)
+        for recall in item.member_recalls:
+            member = _context_memory(
+                recall.memory,
+                representation=MemoryProvenanceRepresentation.CHUNK_MEMBER_NOT_INDEPENDENTLY_RENDERED,
+            )
+            if member.identity not in seen:
+                ordered.append(member)
+                seen.add(member.identity)
     return tuple(ordered)
 
 

@@ -129,8 +129,7 @@ async def test_prepare_context_equivalent_working_memory() -> None:
     }
     existing = await memory.select_working_memory(**kwargs)
     context = await memory.prepare_context(**kwargs)
-    assert context.working_memory.items == existing.items
-    assert context.estimated_tokens >= existing.estimated_prompt_tokens
+    assert context.working_memory == existing
 
 
 @pytest.mark.asyncio
@@ -366,9 +365,8 @@ async def test_unequal_candidate_pools() -> None:
     standalone_wm = await memory.select_working_memory(**wm_kwargs)
     standalone_mm = await memory.assess_memory(**wm_kwargs)
     context = await memory.prepare_context(**wm_kwargs)
-    assert context.working_memory.items == standalone_wm.items
-    assert context.assessment.retrieved_count == len(context.recall_results)
-    assert context.assessment.retrieved_count <= standalone_mm.retrieved_count
+    assert context.working_memory == standalone_wm
+    assert context.assessment == standalone_mm
 
 
 @pytest.mark.asyncio

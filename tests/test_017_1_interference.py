@@ -149,17 +149,13 @@ async def test_apply_interference_false_preserves_recall_behaviour() -> None:
     )
     await _setup_deployment_competitors(diagnostic)
     diagnostic_results = await diagnostic.recall(query, tenant_id=_TENANT, limit=10, as_of=_T)
-    assert sorted(
-        [
-            (item.memory_kind, item.memory.statement, item.activation, item.score)
-            for item in baseline_results
-        ]
-    ) == sorted(
-        [
-            (item.memory_kind, item.memory.statement, item.activation, item.score)
-            for item in diagnostic_results
-        ]
-    )
+    assert [
+        (item.memory_kind, item.memory.memory_key, item.activation, item.score)
+        for item in baseline_results
+    ] == [
+        (item.memory_kind, item.memory.memory_key, item.activation, item.score)
+        for item in diagnostic_results
+    ]
 
 
 @pytest.mark.asyncio

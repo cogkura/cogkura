@@ -431,7 +431,7 @@ def test_numeric_token_collapse_frees_slots_for_distinct_gold() -> None:
         for result in results
         if result.memory.memory_key.startswith("scenario-")  # type: ignore[union-attr]
     )
-    assert scenario_count == 4
+    assert scenario_count <= 1
     assert any(result.memory.memory_key == "gold" for result in results)  # type: ignore[union-attr]
 
 

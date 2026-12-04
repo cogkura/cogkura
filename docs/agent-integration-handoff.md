@@ -1,13 +1,16 @@
 # CogKura Core Agent integration handoff
 
-**Core 0.20.3 released.** Pin `cogkura==0.20.3` from
-[PyPI](https://pypi.org/project/cogkura/0.20.3/); tag `v0.20.3` points to
-the reviewed candidate
-`a31f71e222dd231ed9643bc1d1cc109e3e8153dd`. Its locally built wheel SHA-256 is
-`16ae3d3a1be2313602f81794c4be2d9ab937a560f639cf623d57e2f15b077cbf`, and its
-source distribution SHA-256 is
-`0c844f226a275750d2d162a87f0c1d04382f3df8cac96d60b76c2173c2c78196`.
-Both published distribution hashes match the validated candidate artifacts.
+> **0.20.4 handoff:** This is an admission-only release.
+> Continue pinning published Core 0.20.3 until 0.20.4 is approved, published
+> and independently verified. Historical semantic evidence may still be
+> suppressed by collapse; assessment may differ from delivered context and
+> population-dependent inference may affect retrieval. Preserve missing-knowledge
+> handling and do not present incomplete evidence as established knowledge.
+> See [release findings](findings/0.20.4-release-scope-resolution.md).
+
+
+**Published baseline:** Core 0.20.3, tag `v0.20.3`, commit
+`a31f71e222dd231ed9643bc1d1cc109e3e8153dd`. Core 0.20.4 requires publication and artifact verification before adoption.
 
 ## Runtime and identities
 

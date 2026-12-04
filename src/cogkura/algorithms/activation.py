@@ -2809,13 +2809,17 @@ def _collapse_reason(
     support_index: Mapping[str, frozenset[SemanticMemoryStatus]],
     slot_index: Mapping[str, str],
 ) -> str | None:
-    # Similar text and shared slots establish association, not equivalence.
-    # Without a provenance-preserving representative, even equal statements
-    # from different records can carry independent evidence or qualifications.
-    if (
-        (config.enable_duplicate_collapse or config.collapse_same_slot_support)
-        and _result_identity(left) == _result_identity(right)
-        and left.memory == right.memory
+    if config.enable_duplicate_collapse and _results_near_duplicate(
+        left,
+        right,
+        config=config,
+        slot_index=slot_index,
+    ):
+        return "near_duplicate"
+    if config.collapse_same_slot_support and _results_same_slot_support(
+        left,
+        right,
+        slot_index=slot_index,
     ):
         return "same_identity"
     return None

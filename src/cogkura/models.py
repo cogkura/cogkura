@@ -3328,24 +3328,10 @@ class WorkingMemorySnapshot:
     def recall_results(self) -> tuple[RecallResult, ...]:
         results: list[RecallResult] = []
         for item in self.items:
-            if not item.member_recalls or item.chunk is None:
-                results.append(item.recall)
-                continue
-            statements = [item.memory.statement]
-            for recall in item.member_recalls:
-                statement = recall.memory.statement
-                if statement not in statements:
-                    statements.append(statement)
-            if item.chunk.serialized_text == " ".join(statements):
+            if item.member_recalls:
                 results.extend(item.member_recalls)
             else:
-                # Custom or legacy chunks may omit members. Only credit a
-                # record when its entire statement is independently rendered.
-                results.extend(
-                    recall
-                    for recall in item.member_recalls
-                    if recall.memory.statement == item.chunk.serialized_text
-                )
+                results.append(item.recall)
         return tuple(results)
 
 
@@ -3662,9 +3648,6 @@ class MemoryAssessmentFlag(StrEnum):
     LOW_LEARNED_UTILITY = "low_learned_utility"
     STALE_EVIDENCE = "stale_evidence"
     MISSING_KNOWLEDGE = "missing_knowledge"
-    BUDGET_CONSTRAINED = "budget_constrained"
-    EVIDENCE_NOT_DELIVERED = "evidence_not_delivered"
-    RELATED_EVIDENCE_UNRESOLVED = "related_evidence_unresolved"
     COMPETING_MEMORIES = "competing_memories"
     HIGH_INTERFERENCE = "high_interference"
     RETRIEVAL_INHIBITION_ACTIVE = "retrieval_inhibition_active"
@@ -3894,17 +3877,16 @@ class MemoryContext:
 
     def render(self) -> str:
         """Return a deterministic plain-text rendering of selected working-memory items."""
-        return _render_working_memory(self.items)
-
-
-def _render_working_memory(items: Sequence[WorkingMemoryItem]) -> str:
-    if not items:
-        return ""
-    lines = ["Relevant memory:", ""]
-    for item in items:
-        text = item.chunk.serialized_text if item.chunk is not None else item.memory.statement
-        lines.append(f"- {text.replace(chr(10), chr(10) + '  ')}")
-    return "\n".join(lines)
+        if not self.items:
+            return ""
+        lines = ["Relevant memory:", ""]
+        for item in self.items:
+            if item.chunk is not None:
+                statement = item.chunk.serialized_text.replace("\n", "\n  ")
+            else:
+                statement = item.memory.statement.replace("\n", "\n  ")
+            lines.append(f"- {statement}")
+        return "\n".join(lines)
 
 
 # Source-aware diagnostics are independent of retrieval and cognitive state.

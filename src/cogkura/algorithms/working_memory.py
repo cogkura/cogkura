@@ -103,7 +103,6 @@ class _ScoredCandidate:
     utility_adjustment: float
     adjusted_priority: float
     estimated_tokens: int
-    answer_critical: bool = False
     final_score: float = 0.0
     inhibition: float = 0.0
 
@@ -151,7 +150,6 @@ class DeterministicWorkingMemorySelector:
         learning_utilities: Mapping[MemoryIdentity, float] | None = None,
         activation_config: ActivationConfig | None = None,
         episode_slot_index: Mapping[str, str] | None = None,
-        priority_identities: frozenset[MemoryIdentity] = frozenset(),
     ) -> WorkingMemorySnapshot:
         if not tenant_id.strip():
             raise ValidationError("tenant_id must not be empty.")
@@ -189,10 +187,6 @@ class DeterministicWorkingMemorySelector:
             token_estimator=token_estimator,
             learning_utilities=learning_utilities,
         )
-        for candidate in scored:
-            candidate.answer_critical = (
-                _identity_from_recall(candidate.recall) in priority_identities
-            )
 
         if config.enable_chunking:
             return self._select_chunks(
@@ -865,14 +859,41 @@ def _serialize_semantic_chunk(
 ) -> str:
     memory = primary.recall.memory
     assert isinstance(memory, StoredSemanticMemory)
-    # A structured summary or support link does not establish that the
-    # episode's qualifications are represented. Preserve each included claim.
-    statements = [memory.statement]
-    for member in members:
-        statement = member.recall.memory.statement
-        if statement not in statements:
-            statements.append(statement)
-    return " ".join(statements)
+    semantic_members = [
+        candidate for candidate in members if candidate.recall.memory_kind is MemoryKind.SEMANTIC
+    ]
+    episode_members = [
+        candidate for candidate in members if candidate.recall.memory_kind is MemoryKind.EPISODE
+    ]
+
+    if chunk_type is WorkingMemoryChunkType.SEMANTIC_COLLECTION and len(semantic_members) > 1:
+        objects = tuple(
+            candidate.recall.memory.object_value
+            for candidate in semantic_members
+            if isinstance(candidate.recall.memory, StoredSemanticMemory)
+        )
+        subject = memory.subject_entity_id or memory.subject_id or "subject"
+        return f"{subject} {memory.predicate} {_oxford_join(objects)}."
+
+    statement = memory.statement
+    if not episode_members:
+        return statement
+
+    if (
+        chunk_type is WorkingMemoryChunkType.SEMANTIC_WITH_SUPPORT
+        and memory.predicate.strip()
+        and memory.object_value.strip()
+    ):
+        return statement
+
+    episode = episode_members[0].recall.memory
+    assert isinstance(episode, StoredEpisode)
+    episode_tokens = _tokenize(episode.statement)
+    semantic_tokens = _tokenize(statement)
+    novel_tokens = episode_tokens.difference(semantic_tokens)
+    if not novel_tokens:
+        return statement
+    return f"{statement} {episode.statement}"
 
 
 def _trim_chunk_for_budget(
@@ -890,17 +911,7 @@ def _trim_chunk_for_budget(
     included = list(chunk.included_members)
     omitted = 0
     while len(included) > 1:
-        removable = next(
-            (
-                index
-                for index in range(len(included) - 1, -1, -1)
-                if included[index] is not chunk.primary
-            ),
-            None,
-        )
-        if removable is None:
-            break
-        included.pop(removable)
+        included.pop()
         omitted += 1
         serialized = _serialize_semantic_chunk(
             chunk.chunk_type,
@@ -1192,9 +1203,8 @@ def _deterministic_best_chunk(chunks: Sequence[_ChunkCandidate]) -> _ChunkCandid
     return max(chunks, key=_chunk_candidate_sort_key)
 
 
-def _candidate_sort_key(candidate: _ScoredCandidate) -> tuple[bool, float, float, float, str, str]:
+def _candidate_sort_key(candidate: _ScoredCandidate) -> tuple[float, float, float, str, str]:
     return (
-        candidate.answer_critical,
         candidate.final_score,
         candidate.adjusted_priority,
         candidate.recall.activation,
@@ -1203,9 +1213,8 @@ def _candidate_sort_key(candidate: _ScoredCandidate) -> tuple[bool, float, float
     )
 
 
-def _chunk_candidate_sort_key(chunk: _ChunkCandidate) -> tuple[bool, float, int, float, float, str]:
+def _chunk_candidate_sort_key(chunk: _ChunkCandidate) -> tuple[float, int, float, float, str]:
     return (
-        any(member.answer_critical for member in chunk.included_members),
         chunk.final_score,
         _RELEVANCE_TIER_RANK.get(RelevanceTier(chunk.relevance_tier), 0),
         chunk.novelty,

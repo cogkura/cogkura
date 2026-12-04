@@ -197,15 +197,17 @@ async def test_semantic_support_and_chunk_member_representation_are_explicit() -
         item for item in provenance.items if item.memory_identity.memory_kind is MemoryKind.SEMANTIC
     )
     support = next(
-        item for item in provenance.items if item.memory_identity.memory_kind is MemoryKind.EPISODE
+        item
+        for item in provenance.items
+        if item.representation
+        is MemoryProvenanceRepresentation.CHUNK_MEMBER_NOT_INDEPENDENTLY_RENDERED
     )
     assert semantic.distinct_source_count == 2
     assert {source.relation for source in semantic.sources} == {
         SourceEvidenceRelation.SEMANTIC_SUPPORT
     }
     assert support.memory_identity.memory_kind is MemoryKind.EPISODE
-    assert support.representation is MemoryProvenanceRepresentation.SELECTED_RENDERED
-    assert support.sources
+    assert context.render().count(support.sources[0].source_record_id or "") == 0
 
     truncated = await memory.resolve_provenance(context, max_evidence=1)
     assert truncated.is_truncated is True
