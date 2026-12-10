@@ -160,3 +160,51 @@ async def test_unrelated_population_reports_missing_knowledge_across_backends(
     expected = await _unrelated_population(Memory())
     async with await EmbeddedMemory.open(tmp_path / "unrelated.db") as embedded:
         assert await _unrelated_population(embedded) == expected
+
+
+async def _workflow_order_with_episodic_evidence(memory: Memory) -> None:
+    text = "Synthetic releases use a staging gate before deployment."
+    await memory.observe(
+        ObservationInput(
+            tenant_id="workflow",
+            subject_id="repository",
+            source_namespace="synthetic",
+            source_record_id="release-event",
+            content=text,
+            observed_at=_T,
+        )
+    )
+    await memory.process(tenant_id="workflow", subject_id="repository", as_of=_T)
+    kwargs = {
+        "tenant_id": "workflow",
+        "subject_id": "repository",
+        "as_of": _T + timedelta(minutes=1),
+    }
+    for query in ("What gate do synthetic releases use before deployment?", text):
+        result = await memory.prepare_context(query, **kwargs)
+        assert any(text in item.memory.statement for item in result.items)
+        assert MemoryAssessmentFlag.MISSING_KNOWLEDGE not in result.assessment.flags
+    history = await memory.prepare_context(
+        "What gate did synthetic releases use before deployment?", **kwargs
+    )
+    assert MemoryAssessmentFlag.MISSING_KNOWLEDGE in history.assessment.flags
+    snapshot = await memory.prepare_context(
+        "What gate do synthetic releases use before deployment?", **kwargs, valid_at=_T
+    )
+    assert MemoryAssessmentFlag.MISSING_KNOWLEDGE in snapshot.assessment.flags
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+@pytest.mark.xfail(
+    strict=True,
+    reason="Core 0.20.4 interprets procedural 'before' as historical intent",
+)
+async def test_present_workflow_with_before_preserves_episodic_context(
+    tmp_path: Path, backend: str
+) -> None:
+    if backend == "memory":
+        await _workflow_order_with_episodic_evidence(Memory())
+    else:
+        async with await EmbeddedMemory.open(tmp_path / "workflow.db") as embedded:
+            await _workflow_order_with_episodic_evidence(embedded)
