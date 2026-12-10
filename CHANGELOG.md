@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Core 0.20.5 development
+
+- Distinguish narrowly recognized present workflow ordering from historical
+  intent and conservatively assess competing episodic evidence.
+- Preserve semantic resolution for snapshots, structured slots, current-state
+  and historical questions. The bounded evidence and release-validation limits
+  are recorded in the [development findings](docs/findings/0.20.5-temporal-intent-answerability.md).
+
 ## [0.20.4] — Admission integrity
 
 ### Fixed

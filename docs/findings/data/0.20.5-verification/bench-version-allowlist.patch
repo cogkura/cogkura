@@ -1,0 +1,10 @@
+--- /Users/georgepaterson/GitHub/cogkura/cogkura-bench/src/cogkurabench/backends/cogkura.py	2026-12-04 08:41:14
++++ /tmp/cogkura-0205-bench/src/cogkurabench/backends/cogkura.py	2026-12-10 21:58:37
+@@ -330,6 +330,7 @@
+             "0.20.2",
+             "0.20.3",
+             "0.20.4",
++            "0.20.5.dev0",
+         }:
+             raise ValidationError(
+                 "correction profiles require CogKura 0.18.2, 0.18.3, 0.18.4, 0.19.5, "

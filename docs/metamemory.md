@@ -95,3 +95,20 @@ Semantic mixed-support partial conflict surfaces as `PARTIAL_CONTEXT_CONFLICT` w
 Contextual assessment is knowledge about retrieval evidence, not memory content. It must not be confused with slot/entity `_metamemory_match_context` or fed into `MemoryContext.render()`.
 
 See [`examples/metamemory.py`](../examples/metamemory.py).
+
+## Procedural evidence (0.20.5 development)
+
+A limited set of present-tense ordering cues containing `before` can use relevant
+episodic evidence without a semantic assertion. The monitor applies the existing
+coverage and strength requirements and examines the bounded assessment pool, not
+just selected working-memory items. Distinct relevant episode statements, including
+distinct lines combined into one episode, leave the requirement unresolved unless
+an active matching semantic assertion resolves it. Identical normalized lines are
+recognized as equivalent; lexical similarity, common sources and cognitive
+competition are not proof of agreement or contradiction. This does not establish
+truth or change evidence quality. Explicit snapshots, structured slots, current
+state and historical requirements retain their semantic-resolution rules.
+
+This is deliberately conservative and does not infer compatibility between
+paraphrases. Evidence omitted before assessment, including collapsed,
+threshold-excluded or inaccessible memories, cannot be assessed for ambiguity.

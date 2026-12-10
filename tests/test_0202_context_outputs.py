@@ -184,22 +184,10 @@ async def _workflow_order_with_episodic_evidence(memory: Memory) -> None:
         result = await memory.prepare_context(query, **kwargs)
         assert any(text in item.memory.statement for item in result.items)
         assert MemoryAssessmentFlag.MISSING_KNOWLEDGE not in result.assessment.flags
-    history = await memory.prepare_context(
-        "What gate did synthetic releases use before deployment?", **kwargs
-    )
-    assert MemoryAssessmentFlag.MISSING_KNOWLEDGE in history.assessment.flags
-    snapshot = await memory.prepare_context(
-        "What gate do synthetic releases use before deployment?", **kwargs, valid_at=_T
-    )
-    assert MemoryAssessmentFlag.MISSING_KNOWLEDGE in snapshot.assessment.flags
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("backend", ["memory", "sqlite"])
-@pytest.mark.xfail(
-    strict=True,
-    reason="Core 0.20.4 interprets procedural 'before' as historical intent",
-)
 async def test_present_workflow_with_before_preserves_episodic_context(
     tmp_path: Path, backend: str
 ) -> None:

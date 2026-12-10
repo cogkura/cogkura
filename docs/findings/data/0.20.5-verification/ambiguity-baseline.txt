@@ -1,0 +1,1 @@
+version 0.20.4 flags ['missing_knowledge', 'low_provenance_diversity'] results [('We use PostgreSQL before the migration.', 'activation=1.947; base=2.047; spread=0.000; partial=-0.100; references=1; matched_entities=0/0; temporal_mode=historical; eligibility=threshold; text_coverage=0.750')]

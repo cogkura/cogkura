@@ -11,7 +11,9 @@ from typing import Protocol
 
 from cogkura.algorithms.activation import (
     TemporalRetrievalMode,
+    _cue_is_present_procedural,
     _cue_requests_current_state,
+    _intent_tokens,
     _seed_entity_ids_from_text,
     _stored_semantic_matches_cue,
     _temporal_retrieval_mode,
@@ -443,6 +445,7 @@ def _build_flags(
             query,
             valid_at=valid_at,
             activation_config=activation_config,
+            config=config,
         )
         if answerability is MemoryAnswerability.UNRESOLVED:
             active.add(MemoryAssessmentFlag.MISSING_KNOWLEDGE)
@@ -491,6 +494,7 @@ def _assess_answerability(
     *,
     valid_at: datetime | None,
     activation_config: ActivationConfig,
+    config: MetamemoryConfig | None = None,
 ) -> MemoryAnswerability:
     temporal_mode = _temporal_retrieval_mode(
         query,
@@ -504,6 +508,15 @@ def _assess_answerability(
         or temporal_mode is TemporalRetrievalMode.HISTORICAL
     )
     if not slot_like:
+        if _cue_is_present_procedural(query) and "before" in _intent_tokens(query.text or ""):
+            if _has_resolving_semantic_assertion(
+                candidates,
+                query,
+                activation_config=activation_config,
+                temporal_mode=TemporalRetrievalMode.CURRENT,
+            ):
+                return MemoryAnswerability.RESOLVED
+            return _assess_procedural_evidence(candidates, query, config or MetamemoryConfig())
         return MemoryAnswerability.NOT_APPLICABLE
     if _has_resolving_semantic_assertion(
         candidates,
@@ -513,6 +526,36 @@ def _assess_answerability(
     ):
         return MemoryAnswerability.RESOLVED
     return MemoryAnswerability.UNRESOLVED
+
+
+def _assess_procedural_evidence(
+    candidates: Sequence[RecallResult], query: RetrievalCue, config: MetamemoryConfig
+) -> MemoryAnswerability:
+    """Fail closed on distinct relevant claims; identical text alone establishes equivalence.
+
+    The bounded recall pool can omit collapsed or inaccessible memories. This is an
+    availability assessment, not a general contradiction or truth determination.
+    """
+    text_cue = RetrievalCue(text=query.text)
+    claims: set[str] = set()
+    strong = False
+    for candidate in candidates:
+        if not isinstance(candidate.memory, StoredEpisode):
+            continue
+        if (
+            calculate_cue_coverage((candidate,), text_cue)
+            < config.missing_knowledge_coverage_threshold
+        ):
+            continue
+        strong |= candidate.score >= config.missing_knowledge_strength_threshold
+        claims.update(
+            " ".join(line.casefold().split()).strip(" .!?,;:")
+            for line in candidate.memory.statement.splitlines()
+            if line.strip()
+        )
+    if not strong or len(claims) != 1:
+        return MemoryAnswerability.UNRESOLVED
+    return MemoryAnswerability.NOT_APPLICABLE
 
 
 def _has_resolving_semantic_assertion(

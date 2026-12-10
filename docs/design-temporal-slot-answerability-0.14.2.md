@@ -62,3 +62,14 @@ No new public fields. No `historical_weight`, `slot_fit_weight`, or answerabilit
 - No new `recall()` / `assess_memory()` arguments.
 - Working memory, forgetting, learning, spreading, and `conjunction_weight` are unchanged.
 - `__version__` in `cogkura` matches `pyproject.toml` (`0.14.2`).
+
+## 0.20.5 development: procedural ordering
+
+The shared temporal interpreter recognizes a limited present-workflow ordering
+form and does not treat its `before` token alone as historical intent. Past-tense
+and ambiguous `before` cues remain conservative, while existing
+`after` interpretation is preserved; explicit snapshot and structured/current
+requirements continue to use their existing semantic resolution. The bounded
+procedural evidence policy and its limitations are described in
+[metamemory](metamemory.md) and the
+[0.20.5 findings](findings/0.20.5-temporal-intent-answerability.md).
