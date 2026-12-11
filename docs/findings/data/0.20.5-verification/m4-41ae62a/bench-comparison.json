@@ -1,0 +1,39 @@
+{
+  "baseline_core": {
+    "commit": "11e8ce1944ec01a8eaed54678421186ad96cef22",
+    "distribution_version": "0.20.4",
+    "installed_module": true,
+    "url": "https://github.com/cogkura/cogkura.git",
+    "vcs": "git",
+    "version": "0.20.4"
+  },
+  "bench_provenance": {
+    "clean": true,
+    "commit": "89ed69f083c1d081e86b7f9898f8b80eeb613a49",
+    "module_in_checkout": true
+  },
+  "changed_detail_runs": [],
+  "changed_query_fingerprints": [],
+  "changed_use_runs": [],
+  "current_core": {
+    "commit": null,
+    "distribution_version": "0.20.5",
+    "installed_module": true,
+    "url": "file:///tmp/cogkura-0205-m4/dist/cogkura-0.20.5-py3-none-any.whl",
+    "vcs": null,
+    "version": "0.20.5"
+  },
+  "environment": {
+    "hash_seed": 0,
+    "platform": "macOS-15.8.3-x86_64-i386-64bit",
+    "python": "3.11.15 (main, Jul 23 2026, 14:51:25) [Clang 22.1.3 ]",
+    "seed": 183,
+    "source_fixture": "source_aware_metamemory_v2",
+    "sqlite_version": "3.53.1"
+  },
+  "identical_run_count": 22,
+  "latency_included": false,
+  "metric_changes": [],
+  "query_fingerprint_count": 393,
+  "run_count": 22
+}
