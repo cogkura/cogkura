@@ -2571,15 +2571,7 @@ def _normalise_cue(
     if isinstance(query, RetrievalCue):
         cue = query
         if subject_id is not None and cue.subject_id is None:
-            cue = RetrievalCue(
-                text=cue.text,
-                subject_id=subject_id,
-                entity_ids=cue.entity_ids,
-                predicate=cue.predicate,
-                object_value=cue.object_value,
-                qualifiers=cue.qualifiers,
-                retrieval_context=cue.retrieval_context,
-            )
+            cue = replace(cue, subject_id=subject_id)
         if retrieval_context is not None and (
             cue.retrieval_context is None or cue.retrieval_context.is_empty()
         ):

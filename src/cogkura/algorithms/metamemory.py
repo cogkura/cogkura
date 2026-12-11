@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -11,9 +12,7 @@ from typing import Protocol
 
 from cogkura.algorithms.activation import (
     TemporalRetrievalMode,
-    _cue_is_present_procedural,
     _cue_requests_current_state,
-    _intent_tokens,
     _seed_entity_ids_from_text,
     _stored_semantic_matches_cue,
     _temporal_retrieval_mode,
@@ -41,6 +40,7 @@ from cogkura.models import (
     StoredEpisode,
     StoredMemoryLearningState,
     StoredSemanticMemory,
+    TemporalRetrievalIntent,
 )
 
 _FLAG_ORDER: tuple[MemoryAssessmentFlag, ...] = (
@@ -508,7 +508,7 @@ def _assess_answerability(
         or temporal_mode is TemporalRetrievalMode.HISTORICAL
     )
     if not slot_like:
-        if _cue_is_present_procedural(query) and "before" in _intent_tokens(query.text or ""):
+        if query.temporal_intent is TemporalRetrievalIntent.WORKFLOW_ORDER:
             if _has_resolving_semantic_assertion(
                 candidates,
                 query,
@@ -528,6 +528,16 @@ def _assess_answerability(
     return MemoryAnswerability.UNRESOLVED
 
 
+_WORKFLOW_ROLE = r"(?:gate|step|check)s?"
+_WORD = r"[a-z]+"
+_NOUN_PHRASE = rf"(?:{_WORD} )?{_WORD}"
+_PHASE = rf" before {_WORD}"
+_WORKFLOW_STATEMENT = re.compile(
+    rf"{_NOUN_PHRASE} (?:(?:do|does) not )?(?:requires? (?:a |an |the )?{_WORD}"
+    rf"|(?:uses?|runs?) (?:a |an |the )?(?:{_WORD} )?{_WORKFLOW_ROLE}){_PHASE}"
+)
+
+
 def _assess_procedural_evidence(
     candidates: Sequence[RecallResult], query: RetrievalCue, config: MetamemoryConfig
 ) -> MemoryAnswerability:
@@ -536,6 +546,8 @@ def _assess_procedural_evidence(
     The bounded recall pool can omit collapsed or inaccessible memories. This is an
     availability assessment, not a general contradiction or truth determination.
     """
+    if not query.text or not query.text.strip():
+        return MemoryAnswerability.UNRESOLVED
     text_cue = RetrievalCue(text=query.text)
     claims: set[str] = set()
     strong = False
@@ -548,12 +560,20 @@ def _assess_procedural_evidence(
         ):
             continue
         strong |= candidate.score >= config.missing_knowledge_strength_threshold
-        claims.update(
-            " ".join(line.casefold().split()).strip(" .!?,;:")
-            for line in candidate.memory.statement.splitlines()
-            if line.strip()
-        )
+        for line in candidate.memory.statement.splitlines():
+            claim = " ".join(line.casefold().split()).removesuffix(".")
+            if not claim:
+                continue
+            if not _WORKFLOW_STATEMENT.fullmatch(claim):
+                return MemoryAnswerability.UNRESOLVED
+            claims.add(claim)
     if not strong or len(claims) != 1:
+        return MemoryAnswerability.UNRESOLVED
+    # The caller supplies a neutral cue for the action. A temporal qualifier or
+    # other requirement absent from that action cannot qualify on partial overlap.
+    action, _, _ = claims.pop().partition(" before ")
+    requested = _tokenize(query.text)
+    if not requested or not requested.issubset(_tokenize(action)):
         return MemoryAnswerability.UNRESOLVED
     return MemoryAnswerability.NOT_APPLICABLE
 

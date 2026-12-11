@@ -105,6 +105,16 @@ async def measure(path: Path, count: int) -> dict[str, Any]:
     async with await EmbeddedMemory.open(path) as memory:
         for name, subject, query, prepare, snapshot in scenarios:
             kwargs = dict(tenant_id=TENANT, subject_id=subject, as_of=T + timedelta(hours=2))
+            if hasattr(cogkura, "TemporalRetrievalIntent") and name in {
+                "workflow_prepare",
+                "conflicting_prepare",
+            }:
+                query = cogkura.RetrievalCue(
+                    text="What gate do synthetic releases use?"
+                    if name == "workflow_prepare"
+                    else "release approval",
+                    temporal_intent=cogkura.TemporalRetrievalIntent.WORKFLOW_ORDER,
+                )
             if snapshot:
                 kwargs["valid_at"] = T
             durations: list[float] = []

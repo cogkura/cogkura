@@ -20,6 +20,29 @@ candidate → returned → admitted → recalled → chunked → selected → re
 
 `inspect_recall()` explains admission; `prepare_context()` explains selection. They are separate calls.
 
+## Temporal intent on a retrieval cue
+
+Plain text and `TemporalRetrievalIntent.UNSPECIFIED` retain the 0.20.4
+temporal interpretation. To ask for evidence about workflow ordering, supply
+a neutral action cue. For example, an episode containing “Synthetic releases
+use a staging gate before deployment” can inform the following request.
+
+```python
+from cogkura import RetrievalCue, TemporalRetrievalIntent
+
+cue = RetrievalCue(
+    text="What gate do synthetic releases use?",
+    temporal_intent=TemporalRetrievalIntent.WORKFLOW_ORDER,
+)
+context = await memory.prepare_context(cue, tenant_id="example", subject_id="repo")
+```
+
+Core assesses the relevant episodes in its bounded pool. Conflicting or
+insufficient evidence retains `MISSING_KNOWLEDGE`. A cue containing
+`before` follows the existing historical path with either intent. Snapshots,
+current-state questions and structured semantic slots retain their semantic
+requirements. Callers can inspect the returned evidence and its provenance.
+
 ## Stable public knobs
 
 | Knob | Default | Role |

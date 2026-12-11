@@ -20,6 +20,7 @@ from cogkura import (
     RetrievalContext,
     RetrievalCue,
     SemanticCorrectionConfig,
+    TemporalRetrievalIntent,
     WorkingMemoryConfig,
 )
 
@@ -183,7 +184,22 @@ async def _workflow_order_with_episodic_evidence(memory: Memory) -> None:
     for query in ("What gate do synthetic releases use before deployment?", text):
         result = await memory.prepare_context(query, **kwargs)
         assert any(text in item.memory.statement for item in result.items)
-        assert MemoryAssessmentFlag.MISSING_KNOWLEDGE not in result.assessment.flags
+        assert MemoryAssessmentFlag.MISSING_KNOWLEDGE in result.assessment.flags
+        default = RetrievalCue(text=query, temporal_intent=TemporalRetrievalIntent.UNSPECIFIED)
+        assert result == await memory.prepare_context(default, **kwargs)
+        intent = RetrievalCue(text=query, temporal_intent=TemporalRetrievalIntent.WORKFLOW_ORDER)
+        explicit = await memory.prepare_context(intent, **kwargs)
+        assert MemoryAssessmentFlag.MISSING_KNOWLEDGE in explicit.assessment.flags
+
+    intent = RetrievalCue(
+        text="What gate do synthetic releases use?",
+        temporal_intent=TemporalRetrievalIntent.WORKFLOW_ORDER,
+    )
+    explicit = await memory.prepare_context(intent, **kwargs)
+    assert explicit.query.temporal_intent is TemporalRetrievalIntent.WORKFLOW_ORDER
+    assert [item.memory.statement for item in explicit.items] == [text]
+    assert explicit.assessment.semantic_count == 0
+    assert MemoryAssessmentFlag.MISSING_KNOWLEDGE not in explicit.assessment.flags
 
 
 @pytest.mark.asyncio

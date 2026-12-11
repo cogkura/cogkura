@@ -1,0 +1,52 @@
+--- /dev/null
++++ b/tests/test_d2_core_forwarding.py
+@@ -0,0 +1,49 @@
++from datetime import UTC, datetime, timedelta
++
++import pytest
++from cogkura_agent.config import AgentConfig
++from cogkura_agent.service import IntegrationService
++from tests.support import Clock, activation_count
++
++from cogkura import RetrievalCue, TemporalRetrievalIntent
++
++
++@pytest.mark.asyncio
++async def test_explicit_workflow_conflict_preserves_core_assessment(
++    config: AgentConfig,
++) -> None:
++    clock = Clock(start=datetime.now(UTC) - timedelta(hours=4), step=timedelta(minutes=45))
++    service = IntegrationService(config, clock=clock)
++    await service.startup()
++    try:
++        for statement in (
++            "Release requires approval before deployment.",
++            "Release does not require approval before deployment.",
++        ):
++            await service.remember(
++                kind="decision",
++                summary=statement,
++                status="proposed",
++                source_ref="docs/policy.md",
++                decision_key="release.approval",
++            )
++        episodes = await service.memory.list_episodes(tenant_id="ledger", subject_id="repository")
++        assert len(episodes) == 2
++        task = "Does release require approval before deployment?"
++        cue = RetrievalCue(
++            text="release approval",
++            temporal_intent=TemporalRetrievalIntent.WORKFLOW_ORDER,
++        )
++        core = await service.memory.prepare_context(
++            cue, tenant_id="ledger", subject_id="repository"
++        )
++        result = await service.prepare(task=task, retrieval_query=cue)
++        assert set(result["assessment_flags"]) == {flag.value for flag in core.assessment.flags}
++        assert core.assessment.episode_count == 2
++        assert all(item.diagnostics.temporal_mode == "neutral" for item in core.recall_results)
++        assert "missing_knowledge" in result["assessment_flags"]
++        assert result["rendered"] == ""
++        assert result["context_id"] is None
++        assert activation_count(service) == 0
++    finally:
++        await service.close()

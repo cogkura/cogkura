@@ -1352,6 +1352,13 @@ class MemoryReference:
         return MemoryIdentity(memory_kind=self.memory_kind, memory_key=self.memory_key)
 
 
+class TemporalRetrievalIntent(StrEnum):
+    """Caller-supplied temporal requirement for a retrieval cue."""
+
+    UNSPECIFIED = "unspecified"
+    WORKFLOW_ORDER = "workflow_order"
+
+
 @dataclass(frozen=True, slots=True)
 class RetrievalCue:
     """Structured retrieval cue for declarative activation."""
@@ -1363,8 +1370,11 @@ class RetrievalCue:
     object_value: str | None = None
     qualifiers: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     retrieval_context: RetrievalContext | None = None
+    temporal_intent: TemporalRetrievalIntent = TemporalRetrievalIntent.UNSPECIFIED
 
     def __post_init__(self) -> None:
+        if not isinstance(self.temporal_intent, TemporalRetrievalIntent):
+            raise ValidationError("temporal_intent must be a TemporalRetrievalIntent.")
         object.__setattr__(self, "qualifiers", MappingProxyType(dict(self.qualifiers)))
         populated_retrieval_context = (
             self.retrieval_context is not None and not self.retrieval_context.is_empty()

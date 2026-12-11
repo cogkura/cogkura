@@ -3124,41 +3124,6 @@ _HISTORICAL_CUE_PHRASES = (
 _HISTORICAL_CUE_TOKENS = frozenset({"previously", "before", "earlier", "historically", "happened"})
 
 
-def _cue_is_present_procedural(cue: RetrievalCue) -> bool:
-    """Recognize a limited present-tense ordering cue, not a general tense parser."""
-    if not cue.text:
-        return False
-    text = _normalise_text(cue.text)
-    tokens = _intent_tokens(text)
-    if not tokens.intersection({"before", "after"}):
-        return False
-    if any(re.fullmatch(r"(?:19|20)\d{2}", token) for token in tokens):
-        return False
-    if tokens.intersection(
-        {
-            "did",
-            "was",
-            "were",
-            "had",
-            "used",
-            "previously",
-            "earlier",
-            "historically",
-            "happened",
-            "last",
-            "yesterday",
-            "formerly",
-            "ago",
-        }
-    ):
-        return False
-    if any(phrase in text for phrase in _HISTORICAL_CUE_PHRASES):
-        return False
-    return bool(
-        tokens.intersection({"do", "does", "use", "uses", "run", "runs", "require", "requires"})
-    )
-
-
 def _cue_requests_historical_state(cue: RetrievalCue) -> bool:
     if not cue.text or not cue.text.strip():
         return False
@@ -3166,10 +3131,7 @@ def _cue_requests_historical_state(cue: RetrievalCue) -> bool:
     for phrase in _HISTORICAL_CUE_PHRASES:
         if phrase in normalised:
             return True
-    tokens = _intent_tokens(cue.text)
-    if _cue_is_present_procedural(cue):
-        return False
-    return bool(tokens.intersection(_HISTORICAL_CUE_TOKENS))
+    return bool(_intent_tokens(cue.text).intersection(_HISTORICAL_CUE_TOKENS))
 
 
 def _episode_by_id(
